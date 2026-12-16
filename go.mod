@@ -3,7 +3,7 @@ module github.com/Zenavo-App/zenavo-mcp
 go 1.26.1
 
 require (
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	golang.org/x/term v0.47.0
 )
 
