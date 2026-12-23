@@ -7,6 +7,18 @@ with an API key that can do no more than you allow.
 For ready-made workflows in Claude Code (deploy, debug a failed deploy, roll back), install
 [zenavo-skills](https://github.com/Zenavo-App/zenavo-skills) too; it uses this server.
 
+## Connect without installing
+
+Zenavo also hosts this server, with the same tools, at `https://zenavo.app/mcp`. Your app opens the Zenavo console, where
+you sign in, choose the permission (Read or Deploy) and, if you like, limit it to some projects.
+
+- **Claude (web, desktop, phone):** in the console, open **Account settings → API Keys** and click **Add to Claude**, or
+  add `https://zenavo.app/mcp` as a custom connector.
+- **Claude Code:** `claude mcp add --transport http zenavo https://zenavo.app/mcp`, then `/mcp` to sign in.
+- **Other clients:** add the address as a remote MCP server (Streamable HTTP, OAuth).
+
+Disconnect an app under **Account settings → API Keys**. The rest of this page is about running the server yourself.
+
 ## Install
 
 Download the binary for your system from [Releases](https://github.com/Zenavo-App/zenavo-mcp/releases), check it,
@@ -97,7 +109,7 @@ billing and team members: do those in the console.
 An agent can go from a repository to a running site without you: `create_project`, `add_service`, `set_env`,
 `deploy`, `get_job`, `add_domain`. Before you leave it alone:
 
-1. Sign in with `zenavo-mcp login` and approve the Deploy permission **for all projects**: a key limited to some
+1. Connect the app (or sign in with `zenavo-mcp login`) and approve the Deploy permission **for all projects**: a key limited to some
    projects cannot create new ones. A self-hosted control plane must be recent enough to allow this with Deploy.
 2. Have a server connected in the console, or be able to make a free project.
 3. For a private repository, connect GitHub in the console. For your own domain, set its DNS record yourself.
