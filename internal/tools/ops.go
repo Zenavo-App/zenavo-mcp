@@ -2,8 +2,10 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -484,6 +486,29 @@ func (t *Tools) createBackup(ctx context.Context, in struct {
 		return "", err
 	}
 	return fmt.Sprintf("Backup of %s/%s (%s) queued as job %s. Follow it with get_job.", p.Name, s.Name, what, q.ID), nil
+}
+
+func (t *Tools) scheduleBackup(ctx context.Context, in struct {
+	Project string `json:"project" jsonschema:"the project's name or ID"`
+	Service string `json:"service" jsonschema:"the database service's name or ID"`
+	Hour    int    `json:"hour_utc" jsonschema:"the hour of the day in UTC, 0 to 23; convert from the user's time zone and tell them both"`
+}) (string, error) {
+	if in.Hour < 0 || in.Hour > 23 {
+		return "", errors.New("hour_utc must be from 0 to 23")
+	}
+	p, err := t.project(ctx, in.Project)
+	if err != nil {
+		return "", err
+	}
+	s, err := p.service(in.Service)
+	if err != nil {
+		return "", err
+	}
+	path := "/projects/" + api.P(p.ID) + "/services/" + api.P(s.key()) + "/backups/schedule"
+	if err := t.client.Do(ctx, http.MethodPut, path, map[string]any{"enabled": true, "hour": in.Hour}, nil); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Automatic backup of %s/%s is on: every day at %02d:00 UTC. Automatic backups are kept for a limited time; list_backups shows how long.", p.Name, s.Name, in.Hour), nil
 }
 
 func (t *Tools) cancelDeployment(ctx context.Context, in struct {

@@ -101,6 +101,9 @@ func (t *Tools) register(s *mcp.Server) {
 		Description: "Give a service a generated domain (free, HTTPS included) or a domain the user owns, whose DNS they set themselves. Confirm with the user first."}, t.addDomain)
 	add(s, t, &mcp.Tool{Name: "create_backup", Annotations: change("Create backup", false),
 		Description: "Back up a service's database or volume now, for example before a risky change. Returns a job ID. Confirm with the user first."}, t.createBackup)
+	add(s, t, &mcp.Tool{Name: "schedule_backup", Annotations: change("Schedule daily backup", true),
+		Description: "Turn on a database's automatic daily backup, or change its hour (PostgreSQL, MySQL and MariaDB). Turning it off is done in the console. " +
+			"Confirm with the user first."}, t.scheduleBackup)
 	add(s, t, &mcp.Tool{Name: "cancel_deployment", Annotations: change("Cancel queued deployment", true),
 		Description: "Cancel a deployment that is still queued. One that has started cannot be cancelled. Confirm with the user first."}, t.cancelDeployment)
 	add(s, t, &mcp.Tool{Name: "wake_project", Annotations: change("Wake project", true),
