@@ -197,14 +197,7 @@ func (t *Tools) setEnv(ctx context.Context, in struct {
 	}
 	verb := map[bool]string{true: "Updated", false: "Added"}[existed]
 	msg := fmt.Sprintf("%s %s on %s/%s (value hidden).", verb, in.Name, p.Name, s.Name)
-	if !in.Deploy {
-		return msg + " It takes effect on the next deploy of this service.", nil
-	}
-	var q queued
-	if err := t.client.Post(ctx, "/projects/"+api.P(p.ID)+"/services/"+api.P(s.key())+"/deploy", map[string]bool{}, &q); err != nil {
-		return "", fmt.Errorf("%s But the deploy did not start: %w", msg, t.explain(err))
-	}
-	return fmt.Sprintf("%s Deploy queued as job %s; follow it with get_job.", msg, q.ID), nil
+	return t.saved(ctx, p, s, in.Deploy, msg)
 }
 
 func (t *Tools) unsetEnv(ctx context.Context, in struct {

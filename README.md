@@ -87,11 +87,26 @@ claude mcp add zenavo -- zenavo-mcp
 | `list_servers` | A team's servers, and whether a free project is possible | Read \* |
 | `find_templates` | Search the one-click templates | Read \* |
 | `list_env` | Names of a service's environment variables, **never their values** | Deploy |
+| `get_service_settings` | How a service is built and run; build argument values and config file contents stay hidden | Deploy |
+| `get_domain_access` | The IP rules of a project's domains | Read |
+| `list_monitoring` | A team's alert rules, notification channels and log drains | Deploy \* † |
 | `create_project` | Create a project, empty or from a template | Deploy \* |
 | `add_service` | Add a service from a Git repository, an image or a database | Deploy |
 | `add_domain` | Add a generated or custom domain | Deploy |
 | `deploy` | Deploy a project or one service | Deploy |
 | `set_auto_deploy` | Turn on or off that a push to the service's GitHub branch deploys it | Deploy |
+| `update_service` | Change branch, root directory, Dockerfile, watch paths, build arguments, start command, health check, CPU and memory limits, replicas or crash limit | Deploy |
+| `set_port` / `remove_port` | Add, change or remove a port | Deploy |
+| `set_config_file` / `remove_config_file` | Mount, replace or remove a config file | Deploy |
+| `add_volume` | Keep a directory across deploys; removing a volume is done in the console | Deploy |
+| `suspend_service` / `resume_service` | Stop one service, and start it again | Deploy |
+| `stop_project` | Stop every service of a project until the next deploy | Deploy |
+| `remove_domain` | Take a domain off a project | Deploy |
+| `set_gateway` / `set_domain_access` | Turn the project gateway on or off, and let only some IP addresses open a domain or keep some out | Deploy † |
+| `set_alert_rule` | Add or change an alert rule | Deploy \* † |
+| `set_notification_channel` | Send notifications to Slack, Discord, Telegram or a webhook | Deploy \* † |
+| `set_log_drain` | Forward logs to an HTTP endpoint, Datadog, Loki or Elasticsearch | Deploy \* † |
+| `remove_monitoring` / `test_delivery` | Remove one of these, or send a test message | Deploy \* † |
 | `rollback` | Run an earlier successful deployment again | Deploy |
 | `restart_service` | Restart a service without rebuilding | Deploy |
 | `set_env` / `unset_env` | Set or remove one environment variable (the value is never shown back) | Deploy |
@@ -101,10 +116,11 @@ claude mcp add zenavo -- zenavo-mcp
 | `wake_project` | Start a free project that sleeps | Deploy |
 
 \* Not with a key limited to some projects.
+† Only if you are an owner or admin of the team (for `set_gateway` and `set_domain_access`, of the project).
 
 Tools that change something are marked `destructiveHint`, so clients ask you before running them. There are no tools
-to delete projects, open a shell, read files or database rows, restore or download backups, change servers, or touch
-billing and team members: do those in the console.
+to delete projects or volumes, open a shell, read files or database rows, restore or download backups, turn off daily
+backups, change servers, or touch billing and team members: do those in the console.
 
 ## Let an agent deploy a new project by itself
 
@@ -123,7 +139,8 @@ An agent can go from a repository to a running site without you: `create_project
 What a key can do is enforced by the Zenavo API, not by this program: a Read key cannot deploy even if someone
 changed this code. On top of that, zenavo-mcp:
 
-- never shows configuration values to the model. `list_env` returns names; `set_env` takes a value and never echoes it.
+- never shows variable values, build argument values or config file contents to the model. `list_env` returns names;
+  `set_env` takes a value and never echoes it. Start commands and health checks are shown: keep secrets in variables.
   Logs come from the server with the project's variable values already replaced.
 - marks logs and job output as untrusted data, which makes it much less likely (though not impossible) that text a
   service prints is taken as instructions by the agent;
@@ -132,7 +149,8 @@ changed this code. On top of that, zenavo-mcp:
 - reads its key from its own file or from `ZENAVO_MCP_TOKEN`, never the Zenavo CLI's `ZENAVO_TOKEN`, so a CLI key in
   your shell is not handed to an agent by accident.
 
-Even so, an agent with the Deploy permission can deploy code that does anything your services can. Unless it has to
+Even so, an agent with the Deploy permission can deploy code that does anything your services can, take your sites
+offline (stop, suspend, remove a domain) and, if you are a team admin, send logs and notifications to another address. Unless it has to
 create projects, give it a key limited to the projects it works on, and review what it proposes before you approve.
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
