@@ -22,6 +22,8 @@ type Tools struct {
 	signedIn bool
 	// scope is the key's permission as saved at sign-in ("" when unknown, e.g. a key from ZENAVO_MCP_TOKEN).
 	scope string
+	// remote is true on Zenavo's hosted server, where people sign in through their MCP client instead of a terminal.
+	remote bool
 }
 
 // Instructions are sent to the client when it connects.
@@ -37,9 +39,17 @@ a deploy creates a job you can follow with get_job.
 - If a tool answers that the API key's permission does not allow something, tell the user; do not look for another
   way around it. Billing, servers and team members are managed in the Zenavo console, not here.`
 
-// Register adds every tool to s.
+// Register adds every tool to s, for the program people run on their own computer.
 func Register(s *mcp.Server, c *api.Client, signedIn bool, scope string) {
-	t := &Tools{client: c, signedIn: signedIn, scope: scope}
+	(&Tools{client: c, signedIn: signedIn, scope: scope}).register(s)
+}
+
+// RegisterRemote adds the same tools to s for the hosted server, where every request is already signed in.
+func RegisterRemote(s *mcp.Server, c *api.Client, scope string) {
+	(&Tools{client: c, signedIn: true, scope: scope, remote: true}).register(s)
+}
+
+func (t *Tools) register(s *mcp.Server) {
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)}
 	change := func(title string, idempotent bool) *mcp.ToolAnnotations {
 		return &mcp.ToolAnnotations{Title: title, DestructiveHint: ptr(true), IdempotentHint: idempotent, OpenWorldHint: ptr(false)}
@@ -114,9 +124,15 @@ func (t *Tools) explain(err error) error {
 	}
 	switch ae.Status {
 	case 401:
+		if t.remote {
+			return fmt.Errorf("%s. The connection was signed out or has expired: ask the user to connect Zenavo again in this app's connector settings", ae.Detail)
+		}
 		return fmt.Errorf("%s. The API key was deleted or has expired: ask the user to run `zenavo-mcp login` again", ae.Detail)
 	case 403:
 		hint := "The API key's permission does not allow this. Tell the user; if they want it, they can sign in again with more access (`zenavo-mcp login --scope deploy`) or do it in the Zenavo console."
+		if t.remote {
+			hint = "The permission this connection was given does not allow this. Tell the user; if they want it, they can disconnect Zenavo in this app, connect it again and choose more access, or do it in the Zenavo console."
+		}
 		if strings.Contains(ae.Detail, "console") {
 			hint = "This is only possible in the Zenavo console, not through an API key."
 		}

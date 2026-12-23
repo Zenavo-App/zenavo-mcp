@@ -7,6 +7,18 @@ with an API key that can do no more than you allow.
 For ready-made workflows in Claude Code (deploy, debug a failed deploy, roll back), install
 [zenavo-skills](https://github.com/Zenavo-App/zenavo-skills) too; it uses this server.
 
+## Connect without installing
+
+Zenavo also hosts this server, with the same tools, at `https://zenavo.app/mcp`. Your app opens the Zenavo console, where
+you sign in, choose the permission (Read or Deploy) and, if you like, limit it to some projects.
+
+- **Claude (web, desktop, phone):** in the console, open **Account settings → API Keys** and click **Add to Claude**, or
+  add `https://zenavo.app/mcp` as a custom connector.
+- **Claude Code:** `claude mcp add --transport http zenavo https://zenavo.app/mcp`, then `/mcp` to sign in.
+- **Other clients:** add the address as a remote MCP server (Streamable HTTP, OAuth).
+
+Disconnect an app under **Account settings → API Keys**. The rest of this page is about running the server yourself.
+
 ## Install
 
 Download the binary for your system from [Releases](https://github.com/Zenavo-App/zenavo-mcp/releases), check it,
