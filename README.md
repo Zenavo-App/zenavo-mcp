@@ -7,6 +7,18 @@ with an API key that can do no more than you allow.
 For ready-made workflows in Claude Code (deploy, debug a failed deploy, roll back), install
 [zenavo-skills](https://github.com/Zenavo-App/zenavo-skills) too; it uses this server.
 
+## Connect without installing
+
+Zenavo also hosts this server, with the same tools, at `https://zenavo.app/mcp`. Your app opens the Zenavo console, where
+you sign in, choose the permission (Read or Deploy) and, if you like, limit it to some projects.
+
+- **Claude (web, desktop, phone):** in the console, open **Account settings → API Keys** and click **Add to Claude**, or
+  add `https://zenavo.app/mcp` as a custom connector.
+- **Claude Code:** `claude mcp add --transport http zenavo https://zenavo.app/mcp`, then `/mcp` to sign in.
+- **Other clients:** add the address as a remote MCP server (Streamable HTTP, OAuth).
+
+Disconnect an app under **Account settings → API Keys**. The rest of this page is about running the server yourself.
+
 ## Install
 
 Download the binary for your system from [Releases](https://github.com/Zenavo-App/zenavo-mcp/releases), check it,
@@ -67,15 +79,42 @@ claude mcp add zenavo -- zenavo-mcp
 | `get_logs` | The newest log lines of a service (at most 200), optionally filtered | Read |
 | `list_deployments` | Recent deployments of a service, marking the current one | Read |
 | `get_job` | A job's status, progress and log; can wait for it to finish | Read |
+| `search_logs` | Search the stored logs of a service, or of a whole project (Pro plan and up), by text and time | Read |
+| `list_requests` | Recent HTTP requests with status and duration, without visitors' addresses | Read |
+| `get_usage` | CPU and memory of a service over the last hours | Read |
+| `check_domain` | Whether a custom domain points to the server, and the DNS record to set | Read |
+| `list_backups` | A service's backups and schedule | Read |
+| `list_servers` | A team's servers, and whether a free project is possible | Read \* |
+| `find_templates` | Search the one-click templates | Read \* |
 | `list_env` | Names of a service's environment variables, **never their values** | Deploy |
+| `create_project` | Create a project, empty or from a template | Deploy \* |
+| `add_service` | Add a service from a Git repository, an image or a database | Deploy |
+| `add_domain` | Add a generated or custom domain | Deploy |
 | `deploy` | Deploy a project or one service | Deploy |
 | `rollback` | Run an earlier successful deployment again | Deploy |
 | `restart_service` | Restart a service without rebuilding | Deploy |
 | `set_env` / `unset_env` | Set or remove one environment variable (the value is never shown back) | Deploy |
+| `create_backup` | Back up a database or volume now | Deploy |
+| `cancel_deployment` | Cancel a deployment that is still queued | Deploy |
+| `wake_project` | Start a free project that sleeps | Deploy |
+
+\* Not with a key limited to some projects.
 
 Tools that change something are marked `destructiveHint`, so clients ask you before running them. There are no tools
-to delete projects, open a shell, read files or database rows, download backups, change servers, or touch billing
-and team members: do those in the console.
+to delete projects, open a shell, read files or database rows, restore or download backups, change servers, or touch
+billing and team members: do those in the console.
+
+## Let an agent deploy a new project by itself
+
+An agent can go from a repository to a running site without you: `create_project`, `add_service`, `set_env`,
+`deploy`, `get_job`, `add_domain`. Before you leave it alone:
+
+1. Connect the app (or sign in with `zenavo-mcp login`) and approve the Deploy permission **for all projects**: a key limited to some
+   projects cannot create new ones. A self-hosted control plane must be recent enough to allow this with Deploy.
+2. Have a server connected in the console, or be able to make a free project.
+3. For a private repository, connect GitHub in the console. For your own domain, set its DNS record yourself.
+4. Tell the agent what it may do from start to finish, and allow these tools in your MCP client, which otherwise asks
+   before each change.
 
 ## Security
 
@@ -91,9 +130,9 @@ changed this code. On top of that, zenavo-mcp:
 - reads its key from its own file or from `ZENAVO_MCP_TOKEN`, never the Zenavo CLI's `ZENAVO_TOKEN`, so a CLI key in
   your shell is not handed to an agent by accident.
 
-Even so, an agent with the Deploy permission can deploy code that does anything your services can. Give it a key
-limited to the projects it works on, and review what it proposes before you approve. To report a vulnerability, see
-[SECURITY.md](SECURITY.md).
+Even so, an agent with the Deploy permission can deploy code that does anything your services can. Unless it has to
+create projects, give it a key limited to the projects it works on, and review what it proposes before you approve.
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## CI and containers
 

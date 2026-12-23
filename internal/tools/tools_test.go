@@ -164,8 +164,9 @@ func TestToolAnnotations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reads := map[string]bool{"whoami": true, "list_projects": true, "get_project": true, "get_logs": true, "list_deployments": true, "get_job": true, "list_env": true}
-	if len(res.Tools) != 12 {
+	reads := map[string]bool{"whoami": true, "list_projects": true, "get_project": true, "get_logs": true, "list_deployments": true, "get_job": true, "list_env": true,
+		"search_logs": true, "list_requests": true, "get_usage": true, "check_domain": true, "list_backups": true, "list_servers": true, "find_templates": true}
+	if len(res.Tools) != 25 {
 		t.Fatalf("%d tools", len(res.Tools))
 	}
 	for _, tool := range res.Tools {
