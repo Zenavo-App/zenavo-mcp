@@ -226,6 +226,51 @@ func TestSearchLogsAndRequests(t *testing.T) {
 	want(t, text, isErr, false, "running setup again")
 }
 
+func TestAutoDeploy(t *testing.T) {
+	f, do := newRoutes(t)
+	manifest := func(source, more string) string {
+		return `{"revision":3,"server_id":"srv_1","manifest":{"name":"shop","services":[{"id":"web","name":"web","source":` + source + more + `}]}}`
+	}
+	git := `{"git":"https://github.com/acme/shop.git","ref":"main","auto_deploy":false,"zbpack":{"keep":"me"}}`
+	f.answers["GET /projects/proj_a/manifest"] = manifest(git, `,"init":[["migrate"]]`)
+	args := func(on bool) map[string]any {
+		return map[string]any{"project": "shop", "service": "web", "enabled": on}
+	}
+
+	text, isErr := do("get_project", map[string]any{"project": "shop"})
+	want(t, text, isErr, false, `"auto_deploy": false`, `"branch": "main"`)
+
+	// Zenavo's GitHub App cannot see the repository: nothing is saved.
+	text, isErr = do("set_auto_deploy", args(true))
+	want(t, text, isErr, true, "acme/shop", "Nothing was changed")
+	if f.bodies["PUT /projects/proj_a"] != nil {
+		t.Fatal("saved without a GitHub connection")
+	}
+
+	f.answers["GET /github/branches"] = `["main"]`
+	f.answers["POST /projects/proj_a/services/web/auto-deploy/resume"] = `{"paused":null}`
+	source := func() map[string]any {
+		m := f.bodies["PUT /projects/proj_a"]["manifest"].(map[string]any)
+		return m["services"].([]any)[0].(map[string]any)["source"].(map[string]any)
+	}
+	text, isErr = do("set_auto_deploy", args(true))
+	want(t, text, isErr, false, "push to main of acme/shop", "initialization commands")
+	if src := source(); src["auto_deploy"] != true || src["zbpack"].(map[string]any)["keep"] != "me" {
+		t.Fatal(src)
+	}
+	text, isErr = do("set_auto_deploy", args(false))
+	want(t, text, isErr, false, "no longer deploy")
+	if source()["auto_deploy"] != false {
+		t.Fatal(source())
+	}
+
+	for _, src := range []string{`{"image":"nginx:1"}`, `{"git":"https://gitlab.com/acme/shop","ref":"main"}`, `{"git":"https://github.com/acme/shop","upload":"up_1","ref":""}`} {
+		f.answers["GET /projects/proj_a/manifest"] = manifest(src, "")
+		text, isErr = do("set_auto_deploy", args(true))
+		want(t, text, isErr, true, "not built from a GitHub repository")
+	}
+}
+
 func TestUsageDomainsBackupsAndWake(t *testing.T) {
 	f, do := newRoutes(t)
 	f.answers["GET /projects/proj_a/services/web/usage"] = `{"hours":12,"points":[[1700000000,100,1048576],[1700000060,300,3145728]]}`

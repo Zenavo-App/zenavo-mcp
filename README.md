@@ -91,6 +91,7 @@ claude mcp add zenavo -- zenavo-mcp
 | `add_service` | Add a service from a Git repository, an image or a database | Deploy |
 | `add_domain` | Add a generated or custom domain | Deploy |
 | `deploy` | Deploy a project or one service | Deploy |
+| `set_auto_deploy` | Turn on or off that a push to the service's GitHub branch deploys it | Deploy |
 | `rollback` | Run an earlier successful deployment again | Deploy |
 | `restart_service` | Restart a service without rebuilding | Deploy |
 | `set_env` / `unset_env` | Set or remove one environment variable (the value is never shown back) | Deploy |
