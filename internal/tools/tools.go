@@ -110,6 +110,8 @@ func (t *Tools) register(s *mcp.Server) {
 		Description: "Start a free project that went to sleep because it was idle. Confirm with the user first."}, t.wakeProject)
 	add(s, t, &mcp.Tool{Name: "deploy", Annotations: change("Deploy", false),
 		Description: "Build and deploy a project, or only one of its services, from its current configuration. Returns a job ID; follow it with get_job. Confirm with the user first."}, t.deploy)
+	add(s, t, &mcp.Tool{Name: "set_auto_deploy", Annotations: change("Turn deploy on push on or off", true),
+		Description: "Turn on or off that a push to a service's GitHub branch deploys it. get_project shows the current setting (auto_deploy). Confirm with the user first."}, t.setAutoDeploy)
 	add(s, t, &mcp.Tool{Name: "rollback", Annotations: change("Roll back", false),
 		Description: "Run an earlier successful deployment again (an ID from list_deployments), for one service or the whole project. Confirm with the user first."}, t.rollback)
 	add(s, t, &mcp.Tool{Name: "restart_service", Annotations: change("Restart service", false),

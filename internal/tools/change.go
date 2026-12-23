@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -229,4 +230,81 @@ func (t *Tools) unsetEnv(ctx context.Context, in struct {
 		return "", err
 	}
 	return fmt.Sprintf("Removed %s from %s/%s. It takes effect on the next deploy of this service.", in.Name, p.Name, s.Name), nil
+}
+
+// githubRepo is owner/repo of a github.com repository, or "" for any other source.
+func githubRepo(git string) string {
+	u, err := url.Parse(git)
+	if err != nil || !strings.EqualFold(u.Hostname(), "github.com") {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
+}
+
+func (t *Tools) setAutoDeploy(ctx context.Context, in struct {
+	Project string `json:"project" jsonschema:"the project's name or ID"`
+	Service string `json:"service" jsonschema:"the service's name or ID"`
+	Enabled bool   `json:"enabled" jsonschema:"true: a push to the service's branch deploys it; false: only deploys someone starts"`
+}) (string, error) {
+	p, err := t.project(ctx, in.Project)
+	if err != nil {
+		return "", err
+	}
+	s, err := p.service(in.Service)
+	if err != nil {
+		return "", err
+	}
+	what := p.Name + "/" + s.Name
+	doc, err := t.manifest(ctx, p.ID)
+	if err != nil {
+		return "", err
+	}
+	svc := doc.service(s)
+	if svc == nil {
+		return "", fmt.Errorf("service %s is not in the project's configuration", s.Name)
+	}
+	src, _ := svc["source"].(map[string]any)
+	git, _ := src["git"].(string)
+	upload, _ := src["upload"].(string)
+	note := ""
+	if in.Enabled {
+		repo := githubRepo(git)
+		if repo == "" || upload != "" {
+			return "", fmt.Errorf("%s is not built from a GitHub repository, so no push can deploy it", what)
+		}
+		err := t.client.Get(ctx, "/github/branches"+query("project_id", p.ID, "repo", repo), nil)
+		switch {
+		case api.IsStatus(err, 404):
+			return "", fmt.Errorf("Zenavo gets no pushes from %s: the user has to give the team's GitHub connection access to it in the console first. Nothing was changed", repo)
+		case err != nil:
+			note = " Whether Zenavo gets pushes from " + repo + " could not be checked: " + t.explain(err).Error()
+		}
+	}
+	if err := t.editService(ctx, p, s, func(svc map[string]any) error {
+		src, _ := svc["source"].(map[string]any)
+		if now, _ := src["git"].(string); now != git {
+			return fmt.Errorf("the source of %s changed meanwhile; look at it again", what)
+		}
+		if src != nil {
+			src["auto_deploy"] = in.Enabled
+		}
+		return nil
+	}); err != nil {
+		return "", err
+	}
+	if !in.Enabled {
+		return fmt.Sprintf("Pushes no longer deploy %s. Use deploy to deploy it.", what), nil
+	}
+	// Three failed push deploys in a row pause it; turning it on means the user wants pushes to deploy again.
+	if err := t.client.Post(ctx, "/projects/"+api.P(p.ID)+"/services/"+api.P(s.key())+"/auto-deploy/resume", nil, nil); err != nil {
+		note += " If it was paused after failed deploys, it still is: " + t.explain(err).Error()
+	}
+	if p.ActiveJob == nil {
+		note += " The project has to be deployed once before pushes deploy it."
+	}
+	if init, _ := svc["init"].([]any); len(init) > 0 {
+		note += " Its initialization commands, which can change data, run on every push without asking: tell the user."
+	}
+	ref, _ := src["ref"].(string)
+	return fmt.Sprintf("Every push to %s of %s now deploys %s. It takes effect right away; nothing was deployed now.%s", ref, githubRepo(git), what, note), nil
 }

@@ -84,9 +84,20 @@ func (t *Tools) getProject(ctx context.Context, in projectIn) (string, error) {
 	for _, st := range rt.Services {
 		live[st.Service] = st
 	}
+	// Only keys that may see the configuration learn whether pushes deploy a service.
+	var doc *manifestDoc
+	if t.scope != "read" {
+		doc, _ = t.manifest(ctx, p.ID)
+	}
 	services := make([]map[string]any, 0, len(p.Services))
 	for _, s := range p.Services {
 		row := map[string]any{"name": s.Name, "id": s.ID, "source": s.Source}
+		if doc != nil {
+			src, _ := doc.service(&s)["source"].(map[string]any)
+			if git, _ := src["git"].(string); git != "" {
+				row["auto_deploy"], row["branch"] = src["auto_deploy"] == true, src["ref"]
+			}
+		}
 		var ports []map[string]any
 		for _, pt := range s.Ports {
 			e := map[string]any{"port": pt.Port, "type": pt.Type}
