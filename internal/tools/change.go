@@ -43,17 +43,38 @@ func (m *manifestDoc) service(s *service) map[string]any {
 	return nil
 }
 
-// editEnv changes one service's environment and saves the project, retrying once if someone else saved in between.
-func (t *Tools) editEnv(ctx context.Context, p *project, s *service, change func(env map[string]any) error) error {
+// editManifest changes a project's configuration and saves it, retrying once if someone else saved in between.
+func (t *Tools) editManifest(ctx context.Context, p *project, change func(m *manifestDoc) error) error {
 	for attempt := 0; ; attempt++ {
 		m, err := t.manifest(ctx, p.ID)
 		if err != nil {
 			return err
 		}
+		if err := change(m); err != nil {
+			return err
+		}
+		err = t.client.Do(ctx, "PUT", "/projects/"+api.P(p.ID), map[string]any{"manifest": m.Manifest, "server_id": m.ServerID, "revision": m.Revision}, nil)
+		if api.IsStatus(err, 409) && attempt == 0 && strings.Contains(err.Error(), "reload") {
+			continue // the configuration changed since we read it
+		}
+		return err
+	}
+}
+
+// editService changes one service's entry in the project's configuration and saves it.
+func (t *Tools) editService(ctx context.Context, p *project, s *service, change func(svc map[string]any) error) error {
+	return t.editManifest(ctx, p, func(m *manifestDoc) error {
 		svc := m.service(s)
 		if svc == nil {
 			return fmt.Errorf("service %s is not in the project's configuration", s.Name)
 		}
+		return change(svc)
+	})
+}
+
+// editEnv changes one service's environment and saves the project.
+func (t *Tools) editEnv(ctx context.Context, p *project, s *service, change func(env map[string]any) error) error {
+	return t.editService(ctx, p, s, func(svc map[string]any) error {
 		env, _ := svc["env"].(map[string]any)
 		if env == nil {
 			env = map[string]any{}
@@ -62,12 +83,8 @@ func (t *Tools) editEnv(ctx context.Context, p *project, s *service, change func
 			return err
 		}
 		svc["env"] = env
-		err = t.client.Do(ctx, "PUT", "/projects/"+api.P(p.ID), map[string]any{"manifest": m.Manifest, "server_id": m.ServerID, "revision": m.Revision}, nil)
-		if api.IsStatus(err, 409) && attempt == 0 && strings.Contains(err.Error(), "reload") {
-			continue // the configuration changed since we read it
-		}
-		return err
-	}
+		return nil
+	})
 }
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)

@@ -29,6 +29,19 @@ type port struct {
 	Port   int     `json:"port"`
 	Type   string  `json:"type"`
 	Domain *string `json:"domain"`
+	// Domains are the port's further domains, after Domain.
+	Domains []string `json:"domains"`
+}
+
+// http reports whether the port can have domains.
+func (p port) http() bool { return strings.EqualFold(p.Type, "http") }
+
+// allDomains is every domain of the port, Domain first.
+func (p port) allDomains() []string {
+	if p.Domain == nil {
+		return p.Domains
+	}
+	return append([]string{*p.Domain}, p.Domains...)
 }
 
 type service struct {
@@ -59,6 +72,12 @@ type project struct {
 	Blockers   []string  `json:"blockers"`
 	Notes      []string  `json:"notes"`
 	Ready      bool      `json:"ready"`
+	// Free is set for free projects on Zenavo's shared servers, which sleep when idle.
+	Free *struct {
+		Sleeping   bool     `json:"sleeping"`
+		Waking     bool     `json:"waking"`
+		CPUStopped *float64 `json:"cpu_stopped"`
+	} `json:"free"`
 }
 
 // teams lists the teams the key can see.

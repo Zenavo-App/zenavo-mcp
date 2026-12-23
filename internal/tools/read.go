@@ -90,8 +90,12 @@ func (t *Tools) getProject(ctx context.Context, in projectIn) (string, error) {
 		var ports []map[string]any
 		for _, pt := range s.Ports {
 			e := map[string]any{"port": pt.Port, "type": pt.Type}
-			if pt.Domain != nil {
-				e["url"] = "https://" + *pt.Domain
+			var urls []string
+			for _, d := range pt.allDomains() {
+				urls = append(urls, "https://"+d)
+			}
+			if len(urls) > 0 {
+				e["urls"] = urls
 			}
 			ports = append(ports, e)
 		}
@@ -117,6 +121,18 @@ func (t *Tools) getProject(ctx context.Context, in projectIn) (string, error) {
 		"ready_to_deploy": p.Ready, "blockers": p.Blockers, "notes": p.Notes}
 	if p.ActiveJob != nil {
 		out["active_job"] = *p.ActiveJob
+	}
+	if f := p.Free; f != nil {
+		switch {
+		case f.CPUStopped != nil:
+			out["free_project"] = "Zenavo stopped it for keeping a CPU busy; it runs again after a deploy"
+		case f.Sleeping && f.Waking:
+			out["free_project"] = "waking up"
+		case f.Sleeping:
+			out["free_project"] = "asleep because it was idle; wake_project (or a visit to its domain) starts it"
+		default:
+			out["free_project"] = "awake; it sleeps when idle"
+		}
 	}
 	if runtimeErr != nil {
 		out["live_state_unavailable"] = t.explain(runtimeErr).Error()
@@ -246,7 +262,7 @@ var pollEvery = 3 * time.Second
 const maxWait = 120
 
 func (t *Tools) getJob(ctx context.Context, in struct {
-	Job         string `json:"job" jsonschema:"the job ID (job_…)"`
+	Job         string `json:"job" jsonschema:"the job ID, as deploy or list_deployments gave it"`
 	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"wait up to this many seconds (at most 120) for the job to finish"`
 }) (string, error) {
 	id := strings.TrimSpace(in.Job)
