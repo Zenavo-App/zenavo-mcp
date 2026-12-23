@@ -95,6 +95,7 @@ claude mcp add zenavo -- zenavo-mcp
 | `restart_service` | Restart a service without rebuilding | Deploy |
 | `set_env` / `unset_env` | Set or remove one environment variable (the value is never shown back) | Deploy |
 | `create_backup` | Back up a database or volume now | Deploy |
+| `schedule_backup` | Turn on a database's daily backup or change its hour; turning it off is done in the console | Deploy |
 | `cancel_deployment` | Cancel a deployment that is still queued | Deploy |
 | `wake_project` | Start a free project that sleeps | Deploy |
 

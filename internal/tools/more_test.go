@@ -247,6 +247,15 @@ func TestUsageDomainsBackupsAndWake(t *testing.T) {
 	text, isErr = do("create_backup", map[string]any{"project": "shop", "service": "db"})
 	want(t, text, isErr, true, "volume:data")
 
+	f.answers["PUT /projects/proj_a/services/db/backups/schedule"] = `{"schedule":{"engine":"postgres","hour":19}}`
+	text, isErr = do("schedule_backup", map[string]any{"project": "shop", "service": "db", "hour_utc": 19})
+	want(t, text, isErr, false, "19:00 UTC")
+	if b := f.bodies["PUT /projects/proj_a/services/db/backups/schedule"]; b["enabled"] != true || b["hour"] != float64(19) {
+		t.Fatal(b)
+	}
+	text, isErr = do("schedule_backup", map[string]any{"project": "shop", "service": "db", "hour_utc": 24})
+	want(t, text, isErr, true, "0 to 23")
+
 	f.answers["POST /projects/proj_a/deployments/job_q/cancel"] = `{"id":"job_q","status":"cancelled"}`
 	text, isErr = do("cancel_deployment", map[string]any{"project": "shop", "deployment": "job_q"})
 	want(t, text, isErr, false, "job_q")
