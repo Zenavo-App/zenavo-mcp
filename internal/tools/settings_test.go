@@ -271,3 +271,45 @@ func TestMonitoring(t *testing.T) {
 		}
 	}
 }
+
+func TestNetworkSecurityAndSharedVolumes(t *testing.T) {
+	f, do, saved := newSettings(t)
+	text, isErr := do("update_service", map[string]any{"network": "none", "run_as_user": 0, "run_as_group": 0, "supplemental_groups": []int{5000},
+		"read_only_root_filesystem": true, "drop_capabilities": true, "no_privilege_escalation": true})
+	want(t, text, isErr, false, "network", "run_as_user", "drop_capabilities")
+	svc := saved()
+	if svc["network"] != "none" || asText(svc["security"]) != `{"drop_capabilities":true,"no_privilege_escalation":true,"read_only_root_filesystem":true,"run_as_group":0,"run_as_user":0,"supplemental_groups":[5000]}` {
+		t.Fatal(asText(svc))
+	}
+
+	// A later change keeps the other security settings, and reset clears them all.
+	const secured = `{"id":"web","name":"web","source":{"image":"x"},"network":"none","security":{"run_as_user":7,"drop_capabilities":true},"volumes":[]}`
+	const vault = `{"id":"db","name":"db","source":{"image":"x"},"volumes":[{"id":"run","path":"/run/keys"},{"id":"other","path":"/o","from":{"service":"web","volume":"x"}}]}`
+	f.answers["GET /projects/proj_a/manifest"] = `{"revision":3,"server_id":"srv_1","manifest":{"services":[` + secured + `,` + vault + `]}}`
+	text, isErr = do("get_service_settings", map[string]any{})
+	want(t, text, isErr, false, `"none"`, "run_as_user")
+	text, isErr = do("update_service", map[string]any{"drop_capabilities": false})
+	want(t, text, isErr, false, "drop_capabilities")
+	if s := asText(saved()["security"]); s != `{"drop_capabilities":false,"run_as_user":7}` {
+		t.Fatal(s)
+	}
+	text, isErr = do("update_service", map[string]any{"reset": []string{"network", "security"}})
+	want(t, text, isErr, false, "network (default)", "security (default)")
+	if svc := saved(); svc["network"] != nil || svc["security"] != nil {
+		t.Fatal(asText(svc))
+	}
+	text, isErr = do("update_service", map[string]any{"run_as_user": 1, "reset": []string{"security"}})
+	want(t, text, isErr, true, "both set and reset")
+
+	text, isErr = do("add_volume", map[string]any{"path": "/keys", "from_service": "db", "read_only": true})
+	want(t, text, isErr, false, "db's volume at /keys")
+	if v := asText(saved()["volumes"]); v != `[{"from":{"service":"db","volume":"run"},"id":"run","path":"/keys","read_only":true}]` {
+		t.Fatal(v)
+	}
+	text, isErr = do("add_volume", map[string]any{"path": "/keys", "from_service": "db", "from_volume": "other"})
+	want(t, text, isErr, true, "of its own; it has: run")
+	text, isErr = do("add_volume", map[string]any{"path": "/keys", "from_service": "web"})
+	want(t, text, isErr, true, "no volume of its own")
+	text, isErr = do("add_volume", map[string]any{"path": "/keys", "from_volume": "run"})
+	want(t, text, isErr, true, "from_service")
+}
