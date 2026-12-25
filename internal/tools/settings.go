@@ -48,7 +48,7 @@ func (t *Tools) getServiceSettings(ctx context.Context, in serviceIn) (string, e
 		return "", fmt.Errorf("service %s is not in the project's configuration", s.Name)
 	}
 	out := map[string]any{"service": p.Name + "/" + s.Name}
-	for _, k := range []string{"hostname", "entrypoint", "command", "healthcheck", "cpus", "memory_mb", "replicas", "crash_limit", "ports", "volumes"} {
+	for _, k := range []string{"hostname", "entrypoint", "command", "healthcheck", "cpus", "memory_mb", "replicas", "crash_limit", "network", "security", "ports", "volumes"} {
 		if v := svc[k]; v != nil {
 			out[k] = v
 		}
@@ -90,7 +90,8 @@ func (t *Tools) getServiceSettings(ctx context.Context, in serviceIn) (string, e
 
 // resettable maps the settings update_service can return to their default to their manifest fields.
 var resettable = map[string]string{"entrypoint": "entrypoint", "command": "command", "health_check": "healthcheck", "cpus": "cpus",
-	"memory_mb": "memory_mb", "replicas": "replicas", "crash_limit": "crash_limit", "watch_paths": "watch_paths"}
+	"memory_mb": "memory_mb", "replicas": "replicas", "crash_limit": "crash_limit", "watch_paths": "watch_paths",
+	"network": "network", "security": "security"}
 
 type updateServiceIn struct {
 	Project         string            `json:"project" jsonschema:"the project's name or ID"`
@@ -115,7 +116,14 @@ type updateServiceIn struct {
 	MemoryMB        int               `json:"memory_mb,omitempty" jsonschema:"memory limit per replica in MB (32 or more); above it the service is stopped and restarted"`
 	Replicas        int               `json:"replicas,omitempty" jsonschema:"number of instances, 1 to 20; a service with a volume runs only one"`
 	CrashLimit      *int              `json:"crash_limit,omitempty" jsonschema:"crashes in a row before the service is suspended (default 5); -1 restarts forever, 0 suspends at the first"`
-	Reset           []string          `json:"reset,omitempty" jsonschema:"settings to return to their default: entrypoint, command, health_check, cpus, memory_mb, replicas, crash_limit, watch_paths"`
+	Network         string            `json:"network,omitempty" jsonschema:"normal; outbound: reaches only the internet and accepts no connections; none: no network at all, DNS included. outbound and none need a service without ports, and a command as its health check"`
+	RunAsUser       *int64            `json:"run_as_user,omitempty" jsonschema:"numeric user ID the container's processes run with, instead of the image's"`
+	RunAsGroup      *int64            `json:"run_as_group,omitempty" jsonschema:"numeric group ID; needs run_as_user"`
+	Groups          []int64           `json:"supplemental_groups,omitempty" jsonschema:"further numeric group IDs, for files and sockets on volumes shared with other services; replaces the list"`
+	ReadOnlyRoot    *bool             `json:"read_only_root_filesystem,omitempty" jsonschema:"true: the container can write only to its volumes"`
+	DropCaps        *bool             `json:"drop_capabilities,omitempty" jsonschema:"true: take every Linux capability away, so even root is held to file permissions"`
+	NoEscalation    *bool             `json:"no_privilege_escalation,omitempty" jsonschema:"true: processes cannot gain privileges, such as through sudo"`
+	Reset           []string          `json:"reset,omitempty" jsonschema:"settings to return to their default: entrypoint, command, health_check, cpus, memory_mb, replicas, crash_limit, watch_paths, network, security (all six container security settings)"`
 	Deploy          bool              `json:"deploy,omitempty" jsonschema:"deploy the service right after saving, so the change takes effect now"`
 }
 
@@ -160,6 +168,25 @@ func (in *updateServiceIn) apply(svc map[string]any) ([]string, error) {
 	set(svc, "memory_mb", "memory_mb", in.MemoryMB != 0, in.MemoryMB)
 	set(svc, "replicas", "replicas", in.Replicas != 0, in.Replicas)
 	set(svc, "crash_limit", "crash_limit", in.CrashLimit != nil, in.CrashLimit)
+
+	set(svc, "network", "network", in.Network != "", in.Network)
+	security, _ := svc["security"].(map[string]any)
+	if security == nil {
+		security = map[string]any{}
+	}
+	before := len(changed)
+	set(security, "run_as_user", "run_as_user", in.RunAsUser != nil, in.RunAsUser)
+	set(security, "run_as_group", "run_as_group", in.RunAsGroup != nil, in.RunAsGroup)
+	set(security, "supplemental_groups", "supplemental_groups", len(in.Groups) > 0, in.Groups)
+	set(security, "read_only_root_filesystem", "read_only_root_filesystem", in.ReadOnlyRoot != nil, in.ReadOnlyRoot)
+	set(security, "drop_capabilities", "drop_capabilities", in.DropCaps != nil, in.DropCaps)
+	set(security, "no_privilege_escalation", "no_privilege_escalation", in.NoEscalation != nil, in.NoEscalation)
+	if len(changed) > before {
+		if slices.Contains(in.Reset, "security") {
+			return nil, fmt.Errorf("security is both set and reset")
+		}
+		svc["security"] = security
+	}
 
 	timing := map[string]int{"interval": in.HealthInterval, "timeout": in.HealthTimeout, "retries": in.HealthRetries, "start_period": in.HealthStart}
 	timed := in.HealthInterval != 0 || in.HealthTimeout != 0 || in.HealthRetries != 0 || in.HealthStart != 0
@@ -405,10 +432,13 @@ func (t *Tools) removeConfigFile(ctx context.Context, in struct {
 }
 
 func (t *Tools) addVolume(ctx context.Context, in struct {
-	Project string `json:"project" jsonschema:"the project's name or ID"`
-	Service string `json:"service" jsonschema:"the service's name or ID"`
-	Path    string `json:"path" jsonschema:"the absolute path in the container whose files must be kept"`
-	Deploy  bool   `json:"deploy,omitempty" jsonschema:"deploy the service right after saving"`
+	Project     string `json:"project" jsonschema:"the project's name or ID"`
+	Service     string `json:"service" jsonschema:"the service's name or ID"`
+	Path        string `json:"path" jsonschema:"the absolute path in the container whose files must be kept"`
+	FromService string `json:"from_service,omitempty" jsonschema:"mount a volume of this other service of the project (name or ID) instead of adding a new one"`
+	FromVolume  string `json:"from_volume,omitempty" jsonschema:"with from_service: the volume's ID, from that service's get_service_settings; its only volume when empty"`
+	ReadOnly    bool   `json:"read_only,omitempty" jsonschema:"the service can read the volume but not write to it; Unix sockets on it still work"`
+	Deploy      bool   `json:"deploy,omitempty" jsonschema:"deploy the service right after saving"`
 }) (string, error) {
 	mount := path.Clean(in.Path)
 	if !strings.HasPrefix(in.Path, "/") || mount == "/" {
@@ -418,8 +448,30 @@ func (t *Tools) addVolume(ctx context.Context, in struct {
 	if err != nil {
 		return "", err
 	}
-	id := ""
-	if err := t.editService(ctx, p, s, func(svc map[string]any) error {
+	var owner *service
+	if in.FromService != "" {
+		if owner, err = p.service(in.FromService); err != nil {
+			return "", err
+		}
+	} else if in.FromVolume != "" {
+		return "", fmt.Errorf("from_volume goes with from_service")
+	}
+	id, base, volume := "", "data", map[string]any{"path": mount}
+	if in.ReadOnly {
+		volume["read_only"] = true
+	}
+	if err := t.editManifest(ctx, p, func(m *manifestDoc) error {
+		svc := m.service(s)
+		if svc == nil {
+			return fmt.Errorf("service %s is not in the project's configuration", s.Name)
+		}
+		if owner != nil {
+			from, err := sharedVolume(m.service(owner), owner.Name, in.FromVolume)
+			if err != nil {
+				return err
+			}
+			volume["from"], base = from, from["volume"].(string)
+		}
 		list, _ := svc["volumes"].([]any)
 		ids := map[string]bool{}
 		for _, raw := range list {
@@ -430,13 +482,40 @@ func (t *Tools) addVolume(ctx context.Context, in struct {
 			used, _ := v["id"].(string)
 			ids[used] = true
 		}
-		id = unique("data", func(s string) bool { return ids[s] })
-		svc["volumes"] = append(list, map[string]any{"id": id, "path": mount})
+		id = unique(base, func(s string) bool { return ids[s] })
+		volume["id"] = id
+		svc["volumes"] = append(list, volume)
 		return nil
 	}); err != nil {
 		return "", err
 	}
+	if owner != nil {
+		return t.saved(ctx, p, s, in.Deploy, fmt.Sprintf("Mounted %s's volume at %s in %s/%s. It cannot be removed from %s while it is mounted here.", owner.Name, mount, p.Name, s.Name, owner.Name))
+	}
 	return t.saved(ctx, p, s, in.Deploy, fmt.Sprintf("Added the volume %s at %s to %s/%s. Files the running container already wrote there are not copied into it.", id, mount, p.Name, s.Name))
+}
+
+// sharedVolume is the reference to one of svc's own volumes: the one named, or its only one.
+func sharedVolume(svc map[string]any, name, volume string) (map[string]any, error) {
+	var own []string
+	list, _ := svc["volumes"].([]any)
+	for _, raw := range list {
+		if v, _ := raw.(map[string]any); v["from"] == nil {
+			id, _ := v["id"].(string)
+			own = append(own, id)
+		}
+	}
+	switch {
+	case len(own) == 0:
+		return nil, fmt.Errorf("%s has no volume of its own to share: add one to it first", name)
+	case volume == "" && len(own) > 1:
+		return nil, fmt.Errorf("%s has several volumes; choose one as from_volume: %s", name, strings.Join(own, ", "))
+	case volume == "":
+		volume = own[0]
+	case !slices.Contains(own, volume):
+		return nil, fmt.Errorf("%s has no volume %q of its own; it has: %s", name, volume, strings.Join(own, ", "))
+	}
+	return map[string]any{"service": svc["id"], "volume": volume}, nil
 }
 
 func (t *Tools) suspendService(ctx context.Context, in serviceIn) (string, error) {
