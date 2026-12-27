@@ -95,7 +95,7 @@ claude mcp add zenavo -- zenavo-mcp
 | `add_domain` | Add a generated or custom domain | Deploy |
 | `deploy` | Deploy a project or one service | Deploy |
 | `set_auto_deploy` | Turn on or off that a push to the service's GitHub branch deploys it | Deploy |
-| `update_service` | Change branch, root directory, Dockerfile, watch paths, build arguments, start command, health check, CPU and memory limits, replicas or crash limit | Deploy |
+| `update_service` | Change branch, root directory, Dockerfile, build target, watch paths, build arguments, start command, health check, CPU and memory limits, replicas or crash limit | Deploy |
 | `set_port` / `remove_port` | Add, change or remove a port | Deploy |
 | `set_config_file` / `remove_config_file` | Mount, replace or remove a config file | Deploy |
 | `add_volume` | Keep a directory across deploys; removing a volume is done in the console | Deploy |

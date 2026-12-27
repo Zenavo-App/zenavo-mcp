@@ -57,7 +57,7 @@ func (t *Tools) getServiceSettings(ctx context.Context, in serviceIn) (string, e
 	source := map[string]any{}
 	keys := []string{"image"}
 	if src["image"] == nil {
-		keys = []string{"git", "ref", "context", "dockerfile", "auto_deploy", "watch_paths"}
+		keys = []string{"git", "ref", "context", "dockerfile", "target", "auto_deploy", "watch_paths"}
 	}
 	for _, k := range keys {
 		if v := src[k]; v != nil {
@@ -90,7 +90,8 @@ func (t *Tools) getServiceSettings(ctx context.Context, in serviceIn) (string, e
 
 // resettable maps the settings update_service can return to their default to their manifest fields.
 var resettable = map[string]string{"entrypoint": "entrypoint", "command": "command", "health_check": "healthcheck", "cpus": "cpus",
-	"memory_mb": "memory_mb", "replicas": "replicas", "crash_limit": "crash_limit", "watch_paths": "watch_paths"}
+	"memory_mb": "memory_mb", "replicas": "replicas", "crash_limit": "crash_limit", "watch_paths": "watch_paths",
+	"target": "target"}
 
 type updateServiceIn struct {
 	Project         string            `json:"project" jsonschema:"the project's name or ID"`
@@ -98,6 +99,7 @@ type updateServiceIn struct {
 	Branch          string            `json:"branch,omitempty" jsonschema:"for services built from Git: the branch or tag"`
 	Root            string            `json:"root,omitempty" jsonschema:"for Git: the directory in the repository that holds the service (. for the top)"`
 	Dockerfile      string            `json:"dockerfile,omitempty" jsonschema:"for Git: the Dockerfile's path in that directory"`
+	Target          string            `json:"target,omitempty" jsonschema:"for Git: the stage of a multi-stage Dockerfile to build, as docker build --target; reset it to build the last stage"`
 	WatchPaths      []string          `json:"watch_paths,omitempty" jsonschema:"for Git: only pushes that change these files deploy (gitignore syntax from the repository's top); replaces the list"`
 	BuildArgs       map[string]string `json:"build_args,omitempty" jsonschema:"for Git: build arguments to add or change; values are not shown back"`
 	RemoveBuildArgs []string          `json:"remove_build_args,omitempty" jsonschema:"names of build arguments to remove"`
@@ -115,7 +117,7 @@ type updateServiceIn struct {
 	MemoryMB        int               `json:"memory_mb,omitempty" jsonschema:"memory limit per replica in MB (32 or more); above it the service is stopped and restarted"`
 	Replicas        int               `json:"replicas,omitempty" jsonschema:"number of instances, 1 to 20; a service with a volume runs only one"`
 	CrashLimit      *int              `json:"crash_limit,omitempty" jsonschema:"crashes in a row before the service is suspended (default 5); -1 restarts forever, 0 suspends at the first"`
-	Reset           []string          `json:"reset,omitempty" jsonschema:"settings to return to their default: entrypoint, command, health_check, cpus, memory_mb, replicas, crash_limit, watch_paths"`
+	Reset           []string          `json:"reset,omitempty" jsonschema:"settings to return to their default: entrypoint, command, health_check, cpus, memory_mb, replicas, crash_limit, watch_paths, target"`
 	Deploy          bool              `json:"deploy,omitempty" jsonschema:"deploy the service right after saving, so the change takes effect now"`
 }
 
@@ -129,14 +131,15 @@ func (in *updateServiceIn) apply(svc map[string]any) ([]string, error) {
 		}
 	}
 	src, _ := svc["source"].(map[string]any)
-	if in.Branch+in.Root+in.Dockerfile != "" || len(in.WatchPaths)+len(in.BuildArgs)+len(in.RemoveBuildArgs) > 0 {
+	if in.Branch+in.Root+in.Dockerfile+in.Target != "" || len(in.WatchPaths)+len(in.BuildArgs)+len(in.RemoveBuildArgs) > 0 {
 		if git, _ := src["git"].(string); git == "" {
-			return nil, fmt.Errorf("branch, root, dockerfile, watch_paths and build arguments apply only to services built from a Git repository")
+			return nil, fmt.Errorf("branch, root, dockerfile, target, watch_paths and build arguments apply only to services built from a Git repository")
 		}
 	}
 	set(src, "ref", "branch", in.Branch != "", in.Branch)
 	set(src, "context", "root", in.Root != "", in.Root)
 	set(src, "dockerfile", "dockerfile", in.Dockerfile != "", in.Dockerfile)
+	set(src, "target", "target", in.Target != "", in.Target)
 	set(src, "watch_paths", "watch_paths", len(in.WatchPaths) > 0, in.WatchPaths)
 	if len(in.BuildArgs)+len(in.RemoveBuildArgs) > 0 {
 		args, _ := src["build_args"].(map[string]any)
@@ -211,7 +214,7 @@ func (in *updateServiceIn) apply(svc map[string]any) ([]string, error) {
 		if slices.Contains(changed, name) {
 			return nil, fmt.Errorf("%s is both set and reset", name)
 		}
-		if field == "watch_paths" {
+		if field == "watch_paths" || field == "target" {
 			delete(src, field)
 		} else {
 			delete(svc, field)

@@ -90,6 +90,24 @@ func TestUpdateService(t *testing.T) {
 	}
 }
 
+func TestUpdateServiceTarget(t *testing.T) {
+	f, do, saved := newSettings(t)
+	text, isErr := do("update_service", map[string]any{"target": "worker"})
+	want(t, text, isErr, false, "Changed target")
+	if src := saved()["source"].(map[string]any); src["target"] != "worker" {
+		t.Fatal(asText(src))
+	}
+	f.answers["GET /projects/proj_a/manifest"] = `{"revision":3,"server_id":"srv_1","manifest":{"name":"shop","services":[` +
+		strings.Replace(gitService, `"dockerfile":"Dockerfile"`, `"dockerfile":"Dockerfile","target":"worker"`, 1) + `]}}`
+	text, isErr = do("get_service_settings", map[string]any{})
+	want(t, text, isErr, false, `"target"`, "worker")
+	text, isErr = do("update_service", map[string]any{"reset": []string{"target"}})
+	want(t, text, isErr, false, "target (default)")
+	if _, set := saved()["source"].(map[string]any)["target"]; set {
+		t.Fatal("the target was not reset")
+	}
+}
+
 func TestPortsFilesAndVolumes(t *testing.T) {
 	_, do, saved := newSettings(t)
 	text, isErr := do("set_port", map[string]any{"port": 3000})
