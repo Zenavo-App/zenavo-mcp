@@ -125,7 +125,7 @@ func (t *Tools) register(s *mcp.Server) {
 	add(s, t, &mcp.Tool{Name: "set_auto_deploy", Annotations: change("Turn deploy on push on or off", true),
 		Description: "Turn on or off that a push to a service's GitHub branch deploys it. get_project shows the current setting (auto_deploy). Confirm with the user first."}, t.setAutoDeploy)
 	add(s, t, &mcp.Tool{Name: "update_service", Annotations: change("Change service settings", true),
-		Description: "Change how a service is built and run: branch, root directory, Dockerfile, watch paths, build arguments, start command, health check, CPU and " +
+		Description: "Change how a service is built and run: branch, root directory, Dockerfile, build target, watch paths, build arguments, start command, health check, CPU and " +
 			"memory limits, replicas and crash limit. Only what you pass changes. Takes effect on the next deploy (or deploy=true). Confirm with the user first."}, t.updateService)
 	add(s, t, &mcp.Tool{Name: "set_port", Annotations: change("Add or change port", true),
 		Description: "Add a port to a service, or change one. Domains need an HTTP port. Takes effect on the next deploy. Confirm with the user first."}, t.setPort)

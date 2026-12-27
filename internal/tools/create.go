@@ -256,6 +256,7 @@ func (t *Tools) addService(ctx context.Context, in struct {
 	Branch     string            `json:"branch,omitempty" jsonschema:"for git: the branch or tag; the default branch when empty"`
 	Root       string            `json:"root,omitempty" jsonschema:"for git: the directory that holds the service"`
 	Dockerfile string            `json:"dockerfile,omitempty" jsonschema:"for git: the Dockerfile's path in that directory; without a Dockerfile the build is detected"`
+	Target     string            `json:"target,omitempty" jsonschema:"for git: the stage of a multi-stage Dockerfile to build, as docker build --target; the last stage when empty"`
 	Port       int               `json:"port,omitempty" jsonschema:"the port the service listens on for HTTP; detected when empty and possible"`
 	Volume     string            `json:"volume,omitempty" jsonschema:"for image and git: an absolute path in the container whose files must be kept"`
 	Env        map[string]string `json:"env,omitempty" jsonschema:"environment variables; not for secrets. ${NAME} references another variable, such as ${POSTGRESQL_CONNECTION_STRING}"`
@@ -270,8 +271,8 @@ func (t *Tools) addService(ctx context.Context, in struct {
 	switch {
 	case given != 1:
 		return "", fmt.Errorf("give one source: image, git or database")
-	case in.Git == "" && in.Branch+in.Root+in.Dockerfile != "":
-		return "", fmt.Errorf("branch, root and dockerfile apply to git")
+	case in.Git == "" && in.Branch+in.Root+in.Dockerfile+in.Target != "":
+		return "", fmt.Errorf("branch, root, dockerfile and target apply to git")
 	case in.Database != "" && (in.Port != 0 || in.Volume != ""):
 		return "", fmt.Errorf("a database comes with its port and volume")
 	case in.Port < 0 || in.Port > 65535:
@@ -335,6 +336,9 @@ func (t *Tools) addService(ctx context.Context, in struct {
 			file = "Dockerfile"
 		}
 		src = map[string]any{"git": repo, "ref": branch, "context": root, "dockerfile": file, "auto_deploy": false}
+		if in.Target != "" {
+			src["target"] = in.Target
+		}
 		if in.Port == 0 {
 			ports, note = t.gitPort(ctx, p.TeamID, src, base)
 		}
@@ -472,8 +476,11 @@ func (t *Tools) gitPort(ctx context.Context, teamID string, src map[string]any, 
 			Value any    `json:"value"`
 		} `json:"items"`
 	}
-	if err := t.client.Post(ctx, "/git/plan", map[string]any{"team_id": teamID, "url": src["git"], "ref": src["ref"], "context": src["context"],
-		"dockerfile": src["dockerfile"], "service": name}, &plan); err != nil {
+	body := map[string]any{"team_id": teamID, "url": src["git"], "ref": src["ref"], "context": src["context"], "dockerfile": src["dockerfile"], "service": name}
+	if target := src["target"]; target != nil { // left out otherwise: an older control plane does not know it
+		body["target"] = target
+	}
+	if err := t.client.Post(ctx, "/git/plan", body, &plan); err != nil {
 		return []any{}, fmt.Sprintf("Its port could not be detected (%v): if it serves HTTP, the user can add the port in the console.", err)
 	}
 	for _, it := range plan.Items {
